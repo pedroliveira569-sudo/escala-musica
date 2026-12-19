@@ -49,9 +49,9 @@ const CONFIG_PADRAO = {
     { nome: 'Bateria', tipo: 'instrumento' },
   ],
   departamentos: [
-    { id: 'igreja', nome: 'Música da Igreja', dias: [0],
+    { id: 'igreja', nome: 'Música Verbo da Vida - Arvoredo', curto: 'Arvoredo', dias: [0],
       vagas: { 'Ministro(a)': 1, Soprano: 1, Contralto: 1, Tenor: 1, Teclado: 1, 'Violão': 1, Contrabaixo: 1, Bateria: 1 } },
-    { id: 'juventude', nome: 'Música da Juventude', dias: [6],
+    { id: 'juventude', nome: 'Move Music', curto: 'Move', dias: [6],
       vagas: { 'Ministro(a)': 1, Soprano: 1, Contralto: 1, Teclado: 1, 'Violão': 1, Guitarra: 1, Contrabaixo: 1, Bateria: 1 } },
   ],
 };
@@ -70,6 +70,10 @@ async function carregar() {
     db.listar('indisp'), db.listar('escalas'),
   ]);
   S.config = config || structuredClone(CONFIG_PADRAO);
+  for (const d of S.config.departamentos) {
+    const padrao = CONFIG_PADRAO.departamentos.find((x) => x.id === d.id);
+    if (padrao && /^Música da (Igreja|Juventude)$/.test(d.nome)) { d.nome = padrao.nome; d.curto = padrao.curto; }
+  }
   S.membros = membros.sort(porNome);
   S.meses = meses.sort((a, b) => b.id.localeCompare(a.id));
   S.indisp = indisp;
@@ -77,6 +81,7 @@ async function carregar() {
 }
 
 const dep = (id) => S.config.departamentos.find((d) => d.id === id);
+const curto = (id) => { const d = dep(id); return d?.curto || (d?.nome || id).replace(/^Música (da |de )?/, ''); };
 const membro = (id) => S.membros.find((m) => m.id === id);
 const mes = (id) => S.meses.find((m) => m.id === id);
 const mesAberto = (m) => m.aberto && (!m.prazo || m.prazo >= hoje());
@@ -179,8 +184,8 @@ function telaDisp() {
         UI.obs[mm.id] = salvo?.obs || '';
       }
       const sel = UI.rascunho[mm.id];
-      const tags = (d) => (eu.deps || []).filter((k) => mm.datas?.[k]?.includes(d))
-        .map((k) => `<i>${esc((dep(k)?.nome || k).replace('Música da ', ''))}</i>`).join('');
+      const tags = (d) => (eu.deps || []).length < 2 ? '' : (eu.deps || []).filter((k) => mm.datas?.[k]?.includes(d))
+        .map((k) => `<i>${esc(curto(k))}</i>`).join('');
       return `
       <section class="card">
         <div class="linha"><h3>${nomeMes(mm.id)}</h3>${mm.prazo ? `<span class="badge">até ${fmtPrazo(mm.prazo)}</span>` : ''}</div>
@@ -296,7 +301,7 @@ function admMusicos() {
     <div class="lista-musicos">
     ${lista.map((m) => `
       <button class="card musico ${m.ativo === false ? 'inativo' : ''}" data-a="editarMusico" data-id="${m.id}">
-        <div class="linha"><b>${esc(m.nome)}</b><span>${(m.deps || []).map((d) => `<i class="chip">${esc((dep(d)?.nome || d).replace('Música da ', ''))}</i>`).join('')}</span></div>
+        <div class="linha"><b>${esc(m.nome)}</b><span>${(m.deps || []).map((d) => `<i class="chip">${esc(curto(d))}</i>`).join('')}</span></div>
         <div class="funcs">${Object.entries(m.funcoes || {}).map(([f, n]) =>
           `<span class="func ${tipoFuncao(f)}">${esc(f)} <em>${estrelas(n)}</em></span>`).join('')}</div>
         ${m.ativo === false ? '<small>inativo</small>' : ''}
@@ -651,7 +656,8 @@ const forms = {
   async ajustes(f) {
     const fd = new FormData(f);
     S.config.departamentos.forEach((d, i) => {
-      d.nome = fd.get(`nome_${i}`) || d.nome;
+      const novo = fd.get(`nome_${i}`) || d.nome;
+      if (novo !== d.nome) { d.nome = novo; delete d.curto; }
       d.dias = fd.getAll(`dia_${i}`).map(Number);
       d.vagas = {};
       for (const fn of S.config.funcoes) {

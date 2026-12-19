@@ -1,6 +1,6 @@
 # Escala da Música 🎵
 
-Site simples para montar a escala dos departamentos de música (Igreja e Juventude).
+Site simples para montar a escala dos departamentos de música (Música Verbo da Vida - Arvoredo e Move Music).
 Funciona no celular, pelo navegador, sem instalar nada e sem precisar de conta para os músicos.
 
 ## O que ele faz

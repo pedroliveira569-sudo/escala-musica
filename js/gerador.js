@@ -57,7 +57,7 @@ export function gerarEscala({ datas, vagas, membros, indisp, tentativas = 400 })
       const usados = new Set();
       let desvio = 0;
       const candidatos = (s) => membros.filter((m) =>
-        m.funcoes?.[s.funcao] && !fora[m.id].has(d) && !usados.has(m.id) && cont[m.id] < limite(m));
+        m.funcoes?.[s.funcao] && !fora[m.id].has(d.slice(0, 10)) && !usados.has(m.id) && cont[m.id] < limite(m));
 
       const ordem = slots
         .map((s) => ({ s, n: candidatos(s).length, r: Math.random() }))
@@ -94,4 +94,37 @@ export function gerarEscala({ datas, vagas, membros, indisp, tentativas = 400 })
     const custo = vagos * 100 + varCont * 8 + varNivel * 6 + seguidas * 3;
     return { dias, custo, vagos };
   }
+}
+
+// ------------------------------------------------------------------ cultos recorrentes
+// culto: { id, nome, dia (0=dom..6=sáb), hora 'HH:MM', freq }
+// freq: 'semanal' | '1' | '2' | '3' | '4' (Nª semana do mês) | 'ultima'
+// Cada evento do mês vira uma chave "AAAA-MM-DD HH:MM~idDoCulto" (ordena por data e hora).
+export const FREQS = [
+  ['semanal', 'Toda semana'], ['1', '1ª do mês'], ['2', '2ª do mês'],
+  ['3', '3ª do mês'], ['4', '4ª do mês'], ['ultima', 'Última do mês'],
+];
+
+export function chaveEvento(data, culto) {
+  return `${data} ${culto?.hora || '--:--'}~${culto?.id || 'extra'}`;
+}
+export const dataDoEvento = (k) => k.slice(0, 10);
+export const cultoDoEvento = (k) => (k.includes('~') ? k.split('~')[1] : null);
+
+export function eventosDoMes(ym, cultos) {
+  const [y, m] = ym.split('-').map(Number);
+  const n = new Date(y, m, 0).getDate();
+  const r = [];
+  for (let d = 1; d <= n; d++) {
+    const data = `${ym}-${String(d).padStart(2, '0')}`;
+    const dw = new Date(y, m - 1, d).getDay();
+    const nSemana = Math.ceil(d / 7);
+    const ultima = d + 7 > n;
+    for (const c of cultos || []) {
+      if (+c.dia !== dw) continue;
+      const f = c.freq || 'semanal';
+      if (f === 'semanal' || f === String(nSemana) || (f === 'ultima' && ultima)) r.push(chaveEvento(data, c));
+    }
+  }
+  return r.sort();
 }

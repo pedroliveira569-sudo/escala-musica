@@ -1,9 +1,10 @@
 import * as db from './db.js';
-import { gerarEscala, expandirVagas, mediasPorFuncao } from './gerador.js';
+import { gerarEscala, expandirVagas, mediasPorFuncao, eventosDoMes, chaveEvento, dataDoEvento, cultoDoEvento, FREQS } from './gerador.js';
 import { dadosExemplo } from './exemplo.js';
 
 // ---------------------------------------------------------------- utilidades
 const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const SEMANA_LONGA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho',
   'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
@@ -16,7 +17,17 @@ const diasDoMes = (ym) => {
   return Array.from({ length: n }, (_, i) => `${ym}-${String(i + 1).padStart(2, '0')}`);
 };
 const dow = (d) => { const [y, m, dd] = d.split('-').map(Number); return new Date(y, m - 1, dd).getDay(); };
-const fmtData = (d) => `${SEMANA[dow(d)]} ${d.slice(8)}/${d.slice(5, 7)}`;
+const fmtData = (d) => `${SEMANA[dow(d)]} ${d.slice(8, 10)}/${d.slice(5, 7)}`;
+// Evento = "AAAA-MM-DD HH:MM~idCulto" (ou só a data, em meses antigos).
+function infoEvento(k, depId) {
+  const c = dep(depId)?.cultos?.find((x) => x.id === cultoDoEvento(k));
+  const hora = k.length > 10 && k.slice(11, 16) !== '--:--' ? k.slice(11, 16).replace(':', 'h') : '';
+  return { data: dataDoEvento(k), nome: c?.nome || (cultoDoEvento(k) === 'extra' ? 'Culto extra' : ''), hora };
+}
+const fmtEvento = (k, depId) => {
+  const i = infoEvento(k, depId);
+  return `${fmtData(i.data)}${i.hora ? ' · ' + i.hora : ''}${i.nome ? ' · ' + i.nome : ''}`;
+};
 const fmtPrazo = (d) => (d ? `${d.slice(8)}/${d.slice(5, 7)}` : '');
 const hoje = () => new Date().toLocaleDateString('sv-SE');
 const estrelas = (n) => '★'.repeat(+n || 0) + '☆'.repeat(3 - (+n || 0));
@@ -49,14 +60,19 @@ const CONFIG_PADRAO = {
     { nome: 'Bateria', tipo: 'instrumento' },
   ],
   departamentos: [
-    { id: 'igreja', nome: 'Música Verbo da Vida - Arvoredo', curto: 'Arvoredo', dias: [0],
+    { id: 'igreja', nome: 'Música Verbo da Vida - Arvoredo', curto: 'Arvoredo',
+      cultos: [
+        { id: 'c1', nome: 'Culto da manhã', dia: 0, hora: '09:00', freq: 'semanal' },
+        { id: 'c2', nome: 'Culto da noite', dia: 0, hora: '18:00', freq: 'semanal' },
+      ],
       vagas: { 'Ministro(a)': 1, Soprano: 1, Contralto: 1, Tenor: 1, Teclado: 1, 'Violão': 1, Contrabaixo: 1, Bateria: 1 } },
-    { id: 'juventude', nome: 'Move Music', curto: 'Move', dias: [6],
+    { id: 'juventude', nome: 'Move Music', curto: 'Move',
+      cultos: [],
       vagas: { 'Ministro(a)': 1, Soprano: 1, Contralto: 1, Teclado: 1, 'Violão': 1, Guitarra: 1, Contrabaixo: 1, Bateria: 1 } },
   ],
 };
 
-const S = { config: null, membros: [], meses: [], indisp: [], escalas: [] };
+const S = { config: null, membros: [], meses: [], indisp: [], escalas: [], admins: [] };
 const UI = {
   eu: null, pinOk: false, rascunho: {}, obs: {},
   escMes: null, escDep: null, destaque: localStorage.getItem('escala-eu') || '',
@@ -65,14 +81,19 @@ const UI = {
 };
 
 async function carregar() {
-  const [config, membros, meses, indisp, escalas] = await Promise.all([
+  const [config, membros, meses, indisp, escalas, admins] = await Promise.all([
     db.obter('config', 'main'), db.listar('membros'), db.listar('meses'),
-    db.listar('indisp'), db.listar('escalas'),
+    db.listar('indisp'), db.listar('escalas'), db.listarAdmins(),
   ]);
+  S.admins = admins.sort();
   S.config = config || structuredClone(CONFIG_PADRAO);
   for (const d of S.config.departamentos) {
     const padrao = CONFIG_PADRAO.departamentos.find((x) => x.id === d.id);
     if (padrao && /^Música da (Igreja|Juventude)$/.test(d.nome)) { d.nome = padrao.nome; d.curto = padrao.curto; }
+    if (!d.cultos) {
+      d.cultos = (d.dias || []).map((dia, i) => ({ id: 'c' + (i + 1), nome: 'Culto de ' + SEMANA_LONGA[dia], dia, hora: '', freq: 'semanal' }));
+      delete d.dias;
+    }
   }
   S.membros = membros.sort(porNome);
   S.meses = meses.sort((a, b) => b.id.localeCompare(a.id));
@@ -91,7 +112,7 @@ const vagasLista = (d) => S.config.funcoes
 const tipoFuncao = (nome) => S.config.funcoes.find((f) => f.nome === nome)?.tipo || 'instrumento';
 const funcaoDaChave = (chave) => (S.config.funcoes.some((f) => f.nome === chave) ? chave : chave.replace(/ \d+$/, ''));
 const indispDe = (mesId, membroId) => S.indisp.find((i) => i.mes === mesId && i.membroId === membroId);
-const datasDoMembro = (m, mm) => [...new Set((m.deps || []).flatMap((d) => mm.datas?.[d] || []))].sort();
+const datasDoMembro = (m, mm) => [...new Set((m.deps || []).flatMap((d) => (mm.datas?.[d] || []).map(dataDoEvento)))].sort();
 
 // ---------------------------------------------------------------- render
 const app = document.getElementById('app');
@@ -184,7 +205,7 @@ function telaDisp() {
         UI.obs[mm.id] = salvo?.obs || '';
       }
       const sel = UI.rascunho[mm.id];
-      const tags = (d) => (eu.deps || []).length < 2 ? '' : (eu.deps || []).filter((k) => mm.datas?.[k]?.includes(d))
+      const tags = (d) => (eu.deps || []).length < 2 ? '' : (eu.deps || []).filter((k) => (mm.datas?.[k] || []).some((e) => dataDoEvento(e) === d))
         .map((k) => `<i>${esc(curto(k))}</i>`).join('');
       return `
       <section class="card">
@@ -253,7 +274,7 @@ function blocosEscala(e, destaque) {
       }).join('');
     };
     const tem = destaque && linhas.some(([, id]) => id === destaque);
-    return `<article class="card dia-escala ${tem ? 'tem-eu' : ''}"><h3>${fmtData(d)}</h3>
+    return `<article class="card dia-escala ${tem ? 'tem-eu' : ''}"><h3>${esc(fmtEvento(d, e.dep))}</h3>
       ${grupo('voz', '🎤 Vozes')}${grupo('instrumento', '🎸 Instrumentos')}</article>`;
   }).join('')}</div>`;
 }
@@ -261,7 +282,7 @@ function blocosEscala(e, destaque) {
 function textoWhats(e) {
   let t = `*Escala ${dep(e.dep)?.nome || e.dep} - ${nomeMes(e.mes)}*\n`;
   for (const d of Object.keys(e.dias).sort()) {
-    t += `\n*${fmtData(d)}*\n`;
+    t += `\n*${fmtEvento(d, e.dep)}*\n`;
     for (const [k, id] of Object.entries(e.dias[d])) t += `${k}: ${membro(id)?.nome || 'a definir'}\n`;
   }
   return t + `\nVer online: ${linkBase()}#/escala`;
@@ -270,12 +291,21 @@ function textoWhats(e) {
 // ---------------------------------------------------------------- admin
 function telaAdmin() {
   if (!db.adminLogado()) {
+    if (!S.admins.length) {
+      return `<h2>Primeiro acesso</h2>
+      <p class="dica">Ainda não existe administrador. Crie agora o seu usuário e senha.
+        Quem criar primeiro vira o administrador principal; depois você pode adicionar outros em Ajustes.</p>
+      <form class="card form" data-f="primeiroAdmin">
+        <label>Usuário<input name="usuario" required autocomplete="username" autocapitalize="none" placeholder="ex.: pedro"></label>
+        <label>Senha<input name="senha" type="password" required minlength="6" autocomplete="new-password" placeholder="mínimo 6 caracteres"></label>
+        <label>Repita a senha<input name="senha2" type="password" required minlength="6" autocomplete="new-password"></label>
+        <button class="btn">Criar administrador</button>
+      </form>`;
+    }
     return `<h2>Área do administrador</h2>
       <form class="card form" data-f="login">
-        ${db.modoDemo
-          ? '<p>No modo demonstração não há senha. Toque para entrar.</p>'
-          : `<label>E-mail<input name="email" type="email" required autocomplete="username"></label>
-             <label>Senha<input name="senha" type="password" required autocomplete="current-password"></label>`}
+        <label>Usuário<input name="usuario" required autocomplete="username" autocapitalize="none"></label>
+        <label>Senha<input name="senha" type="password" required autocomplete="current-password"></label>
         <button class="btn">Entrar</button>
       </form>`;
   }
@@ -283,7 +313,7 @@ function telaAdmin() {
   const conteudo = { musicos: admMusicos, meses: admMeses, gerar: admGerar, ajustes: admAjustes }[UI.aba]();
   return `
     <div class="abas adm">${abas.map(([k, n]) => `<button data-a="aba" data-aba="${k}" class="${UI.aba === k ? 'ativo' : ''}">${n}</button>`).join('')}
-      <button data-a="sair" class="sair">Sair</button></div>
+      <button data-a="sair" class="sair">Sair (${esc(db.usuarioLogado())})</button></div>
     ${conteudo}`;
 }
 
@@ -350,7 +380,7 @@ function admMeses() {
       <label>Novo mês<input type="month" name="mes" value="${prox}" required></label>
       <button class="btn">Criar mês</button>
     </form>
-    <p class="dica">Ao criar, as datas vêm dos dias de culto definidos em Ajustes. Você pode tirar ou incluir datas antes de abrir.</p>
+    <p class="dica">Ao criar, as datas vêm dos cultos fixos (recorrentes) definidos em Ajustes. Você pode tirar ou incluir datas antes de abrir.</p>
     ${S.meses.map((mm) => {
       const resp = S.config.departamentos.map((d) => {
         const ms = S.membros.filter((m) => m.ativo !== false && (m.deps || []).includes(d.id));
@@ -366,12 +396,12 @@ function admMeses() {
           <label>Prazo para marcar<input type="date" value="${mm.prazo || ''}" data-c="prazo" data-mes="${mm.id}"></label>
           <button class="btn ${mm.aberto ? 'sec' : ''}" data-a="abrirFechar" data-mes="${mm.id}">${mm.aberto ? 'Fechar preenchimento' : 'Abrir preenchimento'}</button>
         </div>
-        ${S.config.departamentos.map((d) => `<p class="datas-linha"><b>${esc(d.nome)}:</b> ${(mm.datas?.[d.id] || []).map(fmtData).join(', ') || 'sem datas'}</p>`).join('')}
+        ${S.config.departamentos.map((d) => `<p class="datas-linha"><b>${esc(d.nome)}:</b> ${(mm.datas?.[d.id] || []).map((k) => esc(fmtEvento(k, d.id))).join(' · ') || 'sem datas'}</p>`).join('')}
         <button class="btn sec peq" data-a="editarDatas" data-mes="${mm.id}">${editar ? 'Concluir datas' : 'Editar datas'}</button>
         ${editar ? S.config.departamentos.map((d) => `<h4>${esc(d.nome)}</h4>` + calendario(mm.id, (dt) => ({
-          cls: (mm.datas?.[d.id] || []).includes(dt) ? 'evento' : 'vazio-sel',
+          cls: (mm.datas?.[d.id] || []).some((k) => dataDoEvento(k) === dt) ? 'evento' : 'vazio-sel',
           a: `data-a="toggleDataMes" data-mes="${mm.id}" data-dep="${d.id}" data-d="${dt}"`,
-        }))).join('') : ''}
+        }))).join('') + '<p class="dica">Tocar num dia vazio inclui os cultos fixos daquele dia da semana (ou um culto extra). Tocar num dia verde tira os cultos dele.</p>' : ''}
         <h4>Respostas</h4>
         ${resp.map((r) => `<p><b>${esc(r.d.nome)}:</b> ${r.total - r.pend.length} de ${r.total} responderam
           ${r.pend.length ? `<br><small class="pend">Faltam: ${r.pend.map((m) => esc(m.nome)).join(', ')}</small>` : ''}</p>`).join('')}
@@ -404,14 +434,14 @@ function admGerar() {
       <select data-c="gMes">${S.meses.map((x) => `<option value="${x.id}" ${x.id === mm.id ? 'selected' : ''}>${nomeMes(x.id)}</option>`).join('')}</select>
       <select data-c="gDep">${S.config.departamentos.map((x) => `<option value="${x.id}" ${x.id === d.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>
     </div>
-    <p class="dica">${datas.length} datas · ${membrosDep.length} músicos · ${resp} responderam a indisponibilidade
+    <p class="dica">${datas.length} cultos · ${membrosDep.length} músicos · ${resp} responderam a indisponibilidade
       ${mesAberto(mm) ? ' · <b>o mês ainda está aberto para respostas</b>' : ''}</p>
     <button class="btn largo" data-a="gerar">${UI.gEscala ? '🔄 Gerar nova sugestão' : '✨ Gerar sugestão automática'}</button>`;
   if (!datas.length) return topo + '<p class="vazio">Este mês não tem datas para este departamento.</p>';
   if (!UI.gEscala) return topo;
 
   const e = UI.gEscala;
-  const fora = (m, dt) => (indispDe(mm.id, m.id)?.datas || []).includes(dt);
+  const fora = (m, dt) => (indispDe(mm.id, m.id)?.datas || []).includes(dataDoEvento(dt));
   const cont = {};
   for (const dt of Object.keys(e.dias)) for (const v of Object.values(e.dias[dt])) if (v) cont[v] = (cont[v] || 0) + 1;
   const slots = expandirVagas(vagasLista(d));
@@ -438,10 +468,10 @@ function admGerar() {
       </div>`;
     }).join('');
     const forca = n ? (desvio > 0.75 ? 'forte' : desvio < -0.75 ? 'fraca' : 'equilibrada') : '';
-    return `<article class="card dia-escala"><div class="linha"><h3>${fmtData(dt)}</h3>${forca ? `<span class="badge ${forca}">equipe ${forca}</span>` : ''}</div>${html}</article>`;
+    return `<article class="card dia-escala"><div class="linha"><h3>${esc(fmtEvento(dt, d.id))}</h3>${forca ? `<span class="badge ${forca}">equipe ${forca}</span>` : ''}</div>${html}</article>`;
   }).join('');
 
-  const resumo = membrosDep.map((m) => ({ m, c: cont[m.id] || 0, f: (indispDe(mm.id, m.id)?.datas || []).filter((x) => datas.includes(x)).length }))
+  const resumo = membrosDep.map((m) => ({ m, c: cont[m.id] || 0, f: (indispDe(mm.id, m.id)?.datas || []).filter((x) => datas.some((k) => dataDoEvento(k) === x)).length }))
     .sort((a, b) => b.c - a.c || porNome(a.m, b.m));
   return topo + `
     <div class="linha status"><span class="badge ${e.publicada ? 'verde' : ''}">${status}</span></div>
@@ -468,8 +498,17 @@ function admAjustes() {
       ${c.departamentos.map((d, i) => `
         <fieldset><legend>${esc(d.nome)}</legend>
           <label>Nome<input name="nome_${i}" value="${esc(d.nome)}"></label>
-          <p>Dias de culto/serviço</p>
-          <div class="semana">${SEMANA.map((s, k) => `<label class="check"><input type="checkbox" name="dia_${i}" value="${k}" ${(d.dias || []).includes(k) ? 'checked' : ''}> ${s}</label>`).join('')}</div>
+          <p><b>Cultos fixos</b> <small>(entram automaticamente em todo mês criado)</small></p>
+          ${(d.cultos || []).map((c, j) => `
+            <div class="culto-linha">
+              <input name="c_${i}_${j}_nome" value="${esc(c.nome)}" placeholder="Nome do culto">
+              <select name="c_${i}_${j}_dia">${SEMANA_LONGA.map((s, k) => `<option value="${k}" ${+c.dia === k ? 'selected' : ''}>${s}</option>`).join('')}</select>
+              <input name="c_${i}_${j}_hora" type="time" value="${esc(c.hora)}">
+              <select name="c_${i}_${j}_freq">${FREQS.map(([v, n]) => `<option value="${v}" ${(c.freq || 'semanal') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+              <input type="hidden" name="c_${i}_${j}_id" value="${esc(c.id)}">
+              <button class="btn perigo peq" name="acao" value="delCulto_${i}_${j}" title="Remover culto">✕</button>
+            </div>`).join('') || '<p class="vazio">Nenhum culto fixo.</p>'}
+          <button class="btn sec peq" name="acao" value="addCulto_${i}">+ Adicionar culto fixo</button>
           <p>Vagas por data (0 = não usa)</p>
           <div class="vagas">${c.funcoes.map((f) => `<label>${esc(f.nome)}<input type="number" min="0" max="9" name="vaga_${i}::${esc(f.nome)}" value="${+(d.vagas?.[f.nome] || 0)}"></label>`).join('')}</div>
         </fieldset>`).join('')}
@@ -482,6 +521,19 @@ function admAjustes() {
       </div>
       <button class="btn largo">Salvar ajustes</button>
     </form>
+    <section class="card">
+      <h3>Administradores</h3>
+      <p class="dica">Quem pode cadastrar músicos, abrir meses e publicar escalas.</p>
+      ${S.admins.map((u) => `<div class="linha"><span>👤 ${esc(u)}${u === db.usuarioLogado() ? ' <small>(você)</small>' : ''}</span>
+        ${u === db.usuarioLogado() ? '' : `<button class="btn perigo peq" data-a="removerAdmin" data-u="${esc(u)}">remover</button>`}</div>`).join('')}
+      <form class="form" data-f="novoAdmin">
+        <div class="duas">
+          <label>Novo usuário<input name="usuario" required autocapitalize="none" autocomplete="off"></label>
+          <label>Senha<input name="senha" type="password" required minlength="6" autocomplete="new-password"></label>
+        </div>
+        <button class="btn sec">Adicionar administrador</button>
+      </form>
+    </section>
     <section class="card">
       <h3>Backup</h3>
       <div class="botoes">
@@ -515,6 +567,10 @@ const acoes = {
   escDep(el) { UI.escDep = el.dataset.dep; render(); },
   aba(el) { UI.aba = el.dataset.aba; UI.editando = null; render(); },
   async sair() { await db.sairAdmin(); render(); },
+  async removerAdmin(el) {
+    if (!confirm(`Remover ${el.dataset.u} dos administradores?`)) return;
+    await db.removerAdmin(el.dataset.u); await carregar(); render();
+  },
   novoMusico() { UI.editando = 'novo'; render(); },
   editarMusico(el) { UI.editando = el.dataset.id; render(); window.scrollTo(0, 0); },
   cancelarMusico() { UI.editando = null; render(); },
@@ -534,9 +590,15 @@ const acoes = {
   async toggleDataMes(el) {
     const mm = mes(el.dataset.mes);
     mm.datas = mm.datas || {};
-    const l = new Set(mm.datas[el.dataset.dep] || []);
-    l.has(el.dataset.d) ? l.delete(el.dataset.d) : l.add(el.dataset.d);
-    mm.datas[el.dataset.dep] = [...l].sort();
+    const dt = el.dataset.d;
+    const lista = mm.datas[el.dataset.dep] || [];
+    if (lista.some((k) => dataDoEvento(k) === dt)) {
+      mm.datas[el.dataset.dep] = lista.filter((k) => dataDoEvento(k) !== dt);
+    } else {
+      const cultos = (dep(el.dataset.dep).cultos || []).filter((c) => +c.dia === dow(dt));
+      const novos = cultos.length ? cultos.map((c) => chaveEvento(dt, c)) : [chaveEvento(dt, null)];
+      mm.datas[el.dataset.dep] = [...lista, ...novos].sort();
+    }
     await db.salvar('meses', mm.id, mm);
     render();
   },
@@ -621,8 +683,17 @@ const forms = {
     else toast('PIN incorreto.', true);
   },
   async login(f) {
-    try { await db.entrarAdmin(f.email?.value, f.senha?.value); render(); }
-    catch (e) { toast(e.message.includes('auth/') ? 'E-mail ou senha incorretos.' : e.message, true); }
+    try { await db.entrarAdmin(f.usuario.value, f.senha.value); await carregar(); render(); }
+    catch (e) { toast(e.message, true); }
+  },
+  async primeiroAdmin(f) {
+    if (f.senha.value !== f.senha2.value) return toast('As senhas não conferem.', true);
+    try { await db.criarPrimeiroAdmin(f.usuario.value, f.senha.value); await carregar(); toast('Administrador criado. Guarde seu usuário e senha!'); render(); }
+    catch (e) { toast(e.message, true); }
+  },
+  async novoAdmin(f) {
+    try { await db.criarOutroAdmin(f.usuario.value, f.senha.value); await carregar(); toast('Administrador adicionado.'); render(); }
+    catch (e) { toast(e.message, true); }
   },
   async musico(f) {
     const id = f.dataset.id || uid();
@@ -647,18 +718,28 @@ const forms = {
     const id = f.mes.value;
     if (mes(id)) return toast('Esse mês já existe.', true);
     const datas = {};
-    for (const d of S.config.departamentos) datas[d.id] = diasDoMes(id).filter((x) => (d.dias || []).includes(dow(x)));
+    for (const d of S.config.departamentos) datas[d.id] = eventosDoMes(id, d.cultos);
     await db.salvar('meses', id, { aberto: false, prazo: '', datas });
     await carregar();
     toast(`${nomeMes(id)} criado. Confira as datas e toque em “Abrir preenchimento”.`);
     render();
   },
-  async ajustes(f) {
+  async ajustes(f, ev) {
     const fd = new FormData(f);
+    const acao = ev?.submitter?.value || '';
     S.config.departamentos.forEach((d, i) => {
       const novo = fd.get(`nome_${i}`) || d.nome;
       if (novo !== d.nome) { d.nome = novo; delete d.curto; }
-      d.dias = fd.getAll(`dia_${i}`).map(Number);
+      d.cultos = (d.cultos || []).map((c, j) => ({
+        id: fd.get(`c_${i}_${j}_id`) || c.id,
+        nome: (fd.get(`c_${i}_${j}_nome`) || '').trim() || 'Culto',
+        dia: +fd.get(`c_${i}_${j}_dia`),
+        hora: fd.get(`c_${i}_${j}_hora`) || '',
+        freq: fd.get(`c_${i}_${j}_freq`) || 'semanal',
+      }));
+      if (acao === `addCulto_${i}`) d.cultos.push({ id: 'c' + uid(), nome: 'Novo culto', dia: 0, hora: '', freq: 'semanal' });
+      const del = acao.match(/^delCulto_(\d+)_(\d+)$/);
+      if (del && +del[1] === i) d.cultos.splice(+del[2], 1);
       d.vagas = {};
       for (const fn of S.config.funcoes) {
         const v = +fd.get(`vaga_${i}::${fn.nome}`) || 0;
@@ -670,7 +751,7 @@ const forms = {
       S.config.funcoes.push({ nome: nova, tipo: fd.get('novoTipo') });
     }
     await db.salvar('config', 'main', S.config);
-    toast('Ajustes salvos.');
+    toast(acao.startsWith('addCulto') ? 'Culto adicionado. Ajuste nome, dia e horário e salve.' : 'Ajustes salvos. Os próximos meses criados já usam estes cultos.');
     render();
   },
 };
@@ -697,7 +778,7 @@ document.addEventListener('submit', async (ev) => {
   const f = ev.target.closest('form[data-f]');
   if (!f) return;
   ev.preventDefault();
-  try { await forms[f.dataset.f](f); }
+  try { await forms[f.dataset.f](f, ev); }
   catch (e) { console.error(e); toast('Erro: ' + e.message, true); }
 });
 document.addEventListener('change', async (ev) => {

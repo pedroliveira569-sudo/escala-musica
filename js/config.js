@@ -6,6 +6,7 @@
 //
 // Para colocar no ar de verdade, siga o LEIAME.md e cole aqui o bloco
 // "firebaseConfig" que o Firebase mostra ao criar o app Web.
+// O login do administrador é por USUÁRIO e SENHA, criado no próprio site.
 // =====================================================================
 
 export const FIREBASE_CONFIG = {
@@ -16,10 +17,3 @@ export const FIREBASE_CONFIG = {
   // messagingSenderId: "...",
   // appId: "..."
 };
-
-// E-mail(s) de quem pode entrar na área do administrador.
-// Precisa ser o mesmo e-mail cadastrado no Firebase Authentication
-// e o mesmo que está no arquivo firestore.rules.
-export const ADMIN_EMAILS = [
-  // "seu-email@exemplo.com"
-];

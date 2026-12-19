@@ -1,14 +1,28 @@
 rules_version = '2';
-// Regras de segurança do Firestore para o app Escala da Música.
-// TROQUE "seu-email@exemplo.com" pelo e-mail do administrador (o mesmo do js/config.js).
+// Regras de segurança do Firestore para o app Escala.
+// Não precisa editar nada: cole como está.
+//
+// Administradores ficam no documento sistema/admins (lista de uids).
+// O PRIMEIRO usuário criado no site vira administrador; depois disso,
+// só um administrador consegue adicionar outro.
 service cloud.firestore {
   match /databases/{database}/documents {
     function isAdmin() {
       return request.auth != null
-        && request.auth.token.email in ['seu-email@exemplo.com'];
+        && exists(/databases/$(database)/documents/sistema/admins)
+        && request.auth.uid in get(/databases/$(database)/documents/sistema/admins).data.uids;
     }
 
-    // Todos podem ler; só o administrador altera.
+    match /sistema/admins {
+      allow read: if true;
+      // Criação só quando ainda não existe (primeiro acesso), e só com o próprio uid.
+      allow create: if request.auth != null
+        && request.resource.data.uids == [request.auth.uid];
+      allow update: if isAdmin() && request.resource.data.uids.size() > 0;
+      allow delete: if false;
+    }
+
+    // Todos podem ler; só administradores alteram.
     match /config/{id}   { allow read: if true; allow write: if isAdmin(); }
     match /membros/{id}  { allow read: if true; allow write: if isAdmin(); }
     match /meses/{id}    { allow read: if true; allow write: if isAdmin(); }

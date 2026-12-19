@@ -1,3 +1,4 @@
+import { eventosDoMes } from './gerador.js';
 // Dados fictícios para testar o app no modo demonstração.
 export function dadosExemplo(config, hoje) {
   const nomes = [
@@ -32,10 +33,10 @@ export function dadosExemplo(config, hoje) {
   const dias = Array.from({ length: n }, (_, i) => `${id}-${String(i + 1).padStart(2, '0')}`);
   const dow = (d) => new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8)).getDay();
   const datas = {};
-  for (const d of config.departamentos) datas[d.id] = dias.filter((x) => (d.dias || []).includes(dow(x)));
+  for (const d of config.departamentos) datas[d.id] = eventosDoMes(id, d.cultos);
   const prazo = new Date(); prazo.setDate(prazo.getDate() + 10);
   const mes = { id, aberto: true, prazo: prazo.toLocaleDateString('sv-SE'), datas };
-  const todas = [...new Set(Object.values(datas).flat())];
+  const todas = [...new Set(Object.values(datas).flat().map((k) => k.slice(0, 10)))].sort();
   const indisp = membros.slice(0, 14).map((mb, i) => ({
     id: `${id}_${mb.id}`, mes: id, membroId: mb.id,
     datas: todas.filter((_, k) => (k + i) % 4 === 0), obs: '', atualizado: Date.now(),

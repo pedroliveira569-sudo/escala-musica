@@ -6,7 +6,8 @@ Funciona no celular, pelo navegador, sem instalar nada e sem precisar de conta p
 ## O que ele faz
 
 - **Músicos**: você cadastra cada pessoa, os departamentos dela, as vozes (Ministro, Soprano, Contralto, Tenor, Barítono/Baixo) e os instrumentos (Teclado, Violão, Guitarra, Contrabaixo, Bateria), com **nível técnico de 1 a 3 em cada função**. Dá para criar novas funções em *Ajustes*.
-- **Meses**: você cria o mês (as datas saem dos dias de culto de cada departamento), ajusta as datas, define um prazo e **abre o preenchimento**. Copia o convite pronto e cola no grupo do WhatsApp.
+- **Cultos fixos (recorrência)**: em *Ajustes*, cada departamento tem seus cultos fixos com nome, dia da semana, horário e frequência (toda semana, 1ª/2ª/3ª/4ª ou última semana do mês). Já vem com Arvoredo aos domingos 9h e 18h.
+- **Meses**: você cria o mês (os cultos fixos entram sozinhos; dá para tirar um dia ou incluir um culto extra), ajusta as datas, define um prazo e **abre o preenchimento**. Copia o convite pronto e cola no grupo do WhatsApp.
 - **Indisponibilidade**: o músico abre o link, escolhe o nome (e o PIN, se você definir), toca nos dias em que **não** pode e salva. Com o mês fechado ou o prazo vencido, não dá mais para alterar.
 - **Montar escala**: um toque gera a sugestão automática, que:
   1. nunca escala quem marcou indisponível;
@@ -25,16 +26,16 @@ Enquanto o Firebase não estiver configurado, o site funciona em **modo demonstr
 
 ### 1. Banco de dados (Firebase, plano gratuito “Spark”)
 1. Acesse <https://console.firebase.google.com> com sua conta Google e clique em **Criar projeto** (pode desativar o Google Analytics).
-2. Menu **Build → Firestore Database → Criar banco de dados** → escolha a região `southamerica-east1 (São Paulo)` → modo **produção**.
-3. Ainda no Firestore, aba **Regras**: apague tudo, cole o conteúdo do arquivo `firestore.rules` deste repositório, **troque `seu-email@exemplo.com` pelo seu e-mail** e clique em **Publicar**.
-4. Menu **Build → Authentication → Começar → E-mail/senha → Ativar**. Na aba **Users**, clique em **Adicionar usuário** e cadastre seu e-mail e uma senha (é o login do admin).
+2. Menu **Build → Firestore Database → Criar banco de dados** → região `southamerica-east1 (São Paulo)` → modo **produção**.
+3. Ainda no Firestore, aba **Regras**: apague tudo, cole o conteúdo do arquivo `firestore.rules` (como está, sem editar) e clique em **Publicar**.
+4. Menu **Build → Authentication → Começar → E-mail/senha → Ativar**. (É só o mecanismo interno: ninguém vai usar e-mail. O login é por usuário e senha.)
 5. Em **Authentication → Configurações → Domínios autorizados**, adicione `pedroliveira569-sudo.github.io`.
 6. Na engrenagem ⚙️ **Configurações do projeto → Seus apps → Web (`</>`)**, registre o app e copie o bloco `firebaseConfig`.
 
 ### 2. Configurar o site
-Edite o arquivo `js/config.js` (dá para editar direto no GitHub, no ícone de lápis):
-- cole os valores do `firebaseConfig` dentro de `FIREBASE_CONFIG`;
-- coloque seu e-mail em `ADMIN_EMAILS`.
+Cole os valores do `firebaseConfig` dentro de `FIREBASE_CONFIG` no arquivo `js/config.js`.
+
+Depois abra o site, toque em **Admin** e faça o **primeiro acesso**: escolha seu usuário (ex.: `pedro`) e uma senha. Quem cria primeiro vira o administrador principal; os próximos administradores você adiciona em *Admin → Ajustes → Administradores*.
 
 > A `apiKey` do Firebase não é segredo: ela só identifica o projeto. Quem protege os dados são as regras do passo 1.3.
 
@@ -46,7 +47,7 @@ Edite o arquivo `js/config.js` (dá para editar direto no GitHub, no ícone de l
 Mande esse link no grupo. Os músicos abrem no celular normalmente; quem quiser pode usar “Adicionar à tela inicial”.
 
 ## Sobre segurança
-- Só o e-mail de administrador consegue cadastrar músicos, abrir/fechar meses e publicar escalas (garantido pelas regras do Firestore, não só pela tela).
+- Só quem é administrador (usuário e senha) consegue cadastrar músicos, abrir/fechar meses e publicar escalas (garantido pelas regras do Firestore, não só pela tela).
 - Músicos só conseguem gravar indisponibilidade enquanto o mês está aberto.
 - O PIN é uma proteção leve, para evitar que alguém marque no nome de outro por engano. Use, por exemplo, os 4 últimos dígitos do celular de cada um.
 

@@ -1,0 +1,30 @@
+rules_version = '2';
+// Regras de segurança do Firestore para o app Escala da Música.
+// TROQUE "seu-email@exemplo.com" pelo e-mail do administrador (o mesmo do js/config.js).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email in ['seu-email@exemplo.com'];
+    }
+
+    // Todos podem ler; só o administrador altera.
+    match /config/{id}   { allow read: if true; allow write: if isAdmin(); }
+    match /membros/{id}  { allow read: if true; allow write: if isAdmin(); }
+    match /meses/{id}    { allow read: if true; allow write: if isAdmin(); }
+    match /escalas/{id}  { allow read: if true; allow write: if isAdmin(); }
+
+    // Indisponibilidades: o músico só consegue gravar enquanto o mês estiver ABERTO.
+    match /indisp/{id} {
+      allow read: if true;
+      allow delete: if isAdmin();
+      allow create, update: if isAdmin() || (
+        get(/databases/$(database)/documents/meses/$(request.resource.data.mes)).data.aberto == true
+        && id == request.resource.data.mes + '_' + request.resource.data.membroId
+        && request.resource.data.keys().hasOnly(['mes', 'membroId', 'datas', 'obs', 'atualizado'])
+        && request.resource.data.datas is list
+        && request.resource.data.datas.size() <= 31
+      );
+    }
+  }
+}

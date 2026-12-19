@@ -297,8 +297,8 @@ function telaAdmin() {
         Quem criar primeiro vira o administrador principal; depois você pode adicionar outros em Ajustes.</p>
       <form class="card form" data-f="primeiroAdmin">
         <label>Usuário<input name="usuario" required autocomplete="username" autocapitalize="none" placeholder="ex.: pedro"></label>
-        <label>Senha<input name="senha" type="password" required minlength="6" autocomplete="new-password" placeholder="mínimo 6 caracteres"></label>
-        <label>Repita a senha<input name="senha2" type="password" required minlength="6" autocomplete="new-password"></label>
+        <label>Senha<input name="senha" type="password" required minlength="4" autocomplete="new-password" placeholder="mínimo 4 caracteres"></label>
+        <label>Repita a senha<input name="senha2" type="password" required minlength="4" autocomplete="new-password"></label>
         <button class="btn">Criar administrador</button>
       </form>`;
     }
@@ -529,7 +529,7 @@ function admAjustes() {
       <form class="form" data-f="novoAdmin">
         <div class="duas">
           <label>Novo usuário<input name="usuario" required autocapitalize="none" autocomplete="off"></label>
-          <label>Senha<input name="senha" type="password" required minlength="6" autocomplete="new-password"></label>
+          <label>Senha<input name="senha" type="password" required minlength="4" autocomplete="new-password"></label>
         </div>
         <button class="btn sec">Adicionar administrador</button>
       </form>

@@ -32,6 +32,8 @@ export function normalizar(u) {
     .replace(/[^a-z0-9._-]+/g, '.').replace(/^\.+|\.+$/g, '');
 }
 const emailInterno = (u) => `${u}@escala-musica.app`;
+// O Firebase exige senha de 6+ caracteres; o app aceita 4 e completa por dentro.
+const senhaInterna = (s) => `vv#${s}`;
 
 function limpar(dados) {
   const { id, ...resto } = dados;
@@ -45,7 +47,7 @@ async function sha(t) {
 
 function validar(u, s) {
   if (!u || u.length < 3) throw new Error('O usuário precisa ter pelo menos 3 letras.');
-  if (!s || s.length < 6) throw new Error('A senha precisa ter pelo menos 6 caracteres.');
+  if (!s || s.length < 4) throw new Error('A senha precisa ter pelo menos 4 caracteres.');
 }
 
 // ------------------------------------------------------------------ modo demonstração
@@ -128,7 +130,7 @@ async function firebase() {
     const c = e?.code || '';
     if (c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found')) return new Error('Usuário ou senha incorretos.');
     if (c.includes('email-already-in-use')) return new Error('Esse usuário já existe.');
-    if (c.includes('weak-password')) return new Error('A senha precisa ter pelo menos 6 caracteres.');
+    if (c.includes('weak-password')) return new Error('A senha precisa ter pelo menos 4 caracteres.');
     if (c.includes('too-many-requests')) return new Error('Muitas tentativas. Espere alguns minutos.');
     if (c.includes('permission-denied')) return new Error('Sem permissão para isso.');
     return e;
@@ -151,7 +153,7 @@ async function firebase() {
       validar(u, s);
       if (await lerAdmins()) throw new Error('Já existe administrador. Use Entrar.');
       try {
-        const cred = await au.createUserWithEmailAndPassword(auth, emailInterno(u), s);
+        const cred = await au.createUserWithEmailAndPassword(auth, emailInterno(u), senhaInterna(s));
         await fs.setDoc(refAdmins, { uids: [cred.user.uid], usuarios: { [cred.user.uid]: u } });
         await lerAdmins();
       } catch (e) { throw traduzir(e); }
@@ -162,7 +164,7 @@ async function firebase() {
       const app2 = fa.initializeApp(FIREBASE_CONFIG, 'secundario-' + Date.now());
       const auth2 = au.getAuth(app2);
       try {
-        const cred = await au.createUserWithEmailAndPassword(auth2, emailInterno(u), s);
+        const cred = await au.createUserWithEmailAndPassword(auth2, emailInterno(u), senhaInterna(s));
         await au.signOut(auth2);
         await lerAdmins();
         const novo = { uids: [...admins.uids, cred.user.uid], usuarios: { ...admins.usuarios, [cred.user.uid]: u } };
@@ -182,7 +184,7 @@ async function firebase() {
       await lerAdmins();
     },
     async entrarAdmin(u, s) {
-      try { await au.signInWithEmailAndPassword(auth, emailInterno(u), s); }
+      try { await au.signInWithEmailAndPassword(auth, emailInterno(u), senhaInterna(s)); }
       catch (e) { throw traduzir(e); }
       await lerAdmins();
       if (!admins?.uids?.includes(auth.currentUser.uid)) {

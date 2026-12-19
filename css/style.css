@@ -132,3 +132,4 @@ legend small { font-weight: 400; color: var(--suave); }
 .culto-linha { display: grid; grid-template-columns: 2fr 1.2fr 1fr 1.4fr auto; gap: 6px; align-items: center; margin: 6px 0; }
 .culto-linha input, .culto-linha select { padding: 8px; font-size: .9rem; }
 @media (max-width: 620px) { .culto-linha { grid-template-columns: 1fr 1fr; padding: 8px; background: #f6f9fc; border-radius: 10px; } .culto-linha input:first-child { grid-column: 1 / -1; } }
+.dia-escala.passado { opacity: .55; }

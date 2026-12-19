@@ -258,12 +258,20 @@ function telaEscala() {
         ${nomes.map((m) => `<option value="${m.id}" ${m.id === UI.destaque ? 'selected' : ''}>${esc(m.nome)}</option>`).join('')}</select>
     </div>
     <div class="abas">${deps.map((d) => `<button data-a="escDep" data-dep="${d}" class="${d === UI.escDep ? 'ativo' : ''}">${esc(dep(d)?.nome || d)}</button>`).join('')}</div>
-    ${blocosEscala(e, UI.destaque)}
+    ${(() => {
+      const passados = Object.keys(e.dias).filter((k) => dataDoEvento(k) < hoje()).length;
+      const total = Object.keys(e.dias).length;
+      if (!passados) return blocosEscala(e, UI.destaque);
+      if (passados === total) return `<p class="dica">Todos os cultos deste mês já passaram (histórico).</p>` + blocosEscala(e, UI.destaque);
+      return `<button class="btn sec peq" data-a="verPassados">${UI.verPassados ? 'Esconder' : 'Mostrar'} ${passados} culto${passados > 1 ? 's' : ''} que já passou${passados > 1 ? 'ram' : ''}</button>`
+        + blocosEscala(e, UI.destaque, !UI.verPassados);
+    })()}
     <a class="btn largo whats" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(textoWhats(e))}">Compartilhar no WhatsApp</a>`;
 }
 
-function blocosEscala(e, destaque) {
-  return `<div class="grade-escala">${Object.keys(e.dias).sort().map((d) => {
+function blocosEscala(e, destaque, esconderPassados) {
+  const chaves = Object.keys(e.dias).sort().filter((k) => !esconderPassados || dataDoEvento(k) >= hoje());
+  return `<div class="grade-escala">${chaves.map((d) => {
     const linhas = Object.entries(e.dias[d]);
     const grupo = (tipo, titulo) => {
       const ls = linhas.filter(([k]) => tipoFuncao(funcaoDaChave(k)) === tipo);
@@ -274,7 +282,7 @@ function blocosEscala(e, destaque) {
       }).join('');
     };
     const tem = destaque && linhas.some(([, id]) => id === destaque);
-    return `<article class="card dia-escala ${tem ? 'tem-eu' : ''}"><h3>${esc(fmtEvento(d, e.dep))}</h3>
+    return `<article class="card dia-escala ${tem ? 'tem-eu' : ''} ${dataDoEvento(d) < hoje() ? 'passado' : ''}"><h3>${esc(fmtEvento(d, e.dep))}</h3>
       ${grupo('voz', '🎤 Vozes')}${grupo('instrumento', '🎸 Instrumentos')}</article>`;
   }).join('')}</div>`;
 }
@@ -468,7 +476,7 @@ function admGerar() {
       </div>`;
     }).join('');
     const forca = n ? (desvio > 0.75 ? 'forte' : desvio < -0.75 ? 'fraca' : 'equilibrada') : '';
-    return `<article class="card dia-escala"><div class="linha"><h3>${esc(fmtEvento(dt, d.id))}</h3>${forca ? `<span class="badge ${forca}">equipe ${forca}</span>` : ''}</div>${html}</article>`;
+    return `<article class="card dia-escala ${dataDoEvento(dt) < hoje() ? 'passado' : ''}"><div class="linha"><h3>${esc(fmtEvento(dt, d.id))}${dataDoEvento(dt) < hoje() ? ' <small>(já passou)</small>' : ''}</h3>${forca ? `<span class="badge ${forca}">equipe ${forca}</span>` : ''}</div>${html}</article>`;
   }).join('');
 
   const resumo = membrosDep.map((m) => ({ m, c: cont[m.id] || 0, f: (indispDe(mm.id, m.id)?.datas || []).filter((x) => datas.some((k) => dataDoEvento(k) === x)).length }))
@@ -565,6 +573,7 @@ const acoes = {
     render();
   },
   escDep(el) { UI.escDep = el.dataset.dep; render(); },
+  verPassados() { UI.verPassados = !UI.verPassados; render(); },
   aba(el) { UI.aba = el.dataset.aba; UI.editando = null; render(); },
   async sair() { await db.sairAdmin(); render(); },
   async removerAdmin(el) {

@@ -107,7 +107,7 @@ function render() {
   app.innerHTML = `
     ${aviso}
     <header class="topo">
-      <a href="#/" class="marca"><span class="logo">♪</span> Escala da Música</a>
+      <a href="#/" class="marca"><img class="logo" src="img/icone-192.png" alt=""> Escala da Música</a>
       <nav>
         <a href="#/disp" class="${p === 'disp' ? 'ativo' : ''}">Indisponibilidade</a>
         <a href="#/escala" class="${p === 'escala' ? 'ativo' : ''}">Escala</a>
@@ -123,6 +123,7 @@ function telaInicio() {
   const publicadas = S.escalas.filter((e) => e.publicada);
   return `
     <section class="hero">
+      <img src="img/logo.png" alt="Igreja Verbo da Vida">
       <h1>Escala da Música</h1>
       <p>${S.config.departamentos.map((d) => esc(d.nome)).join(' · ')}</p>
     </section>
